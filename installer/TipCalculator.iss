@@ -1,12 +1,12 @@
 ; Inno Setup script for Tip Calculator (Inno Setup 6.3+ or 7).
 ; Normally run by build.ps1, which publishes the app first. To run it by hand:
-;   ISCC.exe installer\TipCalculator.iss /DSourceDir=<dotnet publish output folder> /DAppVersion=1.0.0
+;   ISCC.exe installer\TipCalculator.iss /DSourceDir=<dotnet publish output folder> /DAppVersion=1.1.0
 
 #ifndef SourceDir
   #error SourceDir must point at the folder produced by "dotnet publish" (build.ps1 does this for you).
 #endif
 #ifndef AppVersion
-  #define AppVersion "1.0.0"
+  #define AppVersion "1.1.0"
 #endif
 
 #define AppName "Tip Calculator"
@@ -68,6 +68,6 @@ procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if (CurUninstallStep = usPostUninstall) and (not UninstallSilent) then
     MsgBox('Tip Calculator has been removed.' + #13#10 + #13#10 +
-      'Your tip records have been kept, in case you install it again. They are in:' + #13#10 +
+      'Your tip records have been kept, still locked with your password, in case you install it again. They are in:' + #13#10 +
       ExpandConstant('{localappdata}\TipCalculator'), mbInformation, MB_OK);
 end;

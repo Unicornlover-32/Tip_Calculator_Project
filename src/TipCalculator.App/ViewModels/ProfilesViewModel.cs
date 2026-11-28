@@ -145,7 +145,10 @@ public sealed partial class ProfilesViewModel : ObservableObject
             return;
         }
 
-        if (_services.Dialogs.Confirm($"Saved:\n{path}\n\nDo you want to open it now?", "Export finished"))
+        if (_services.Dialogs.Confirm(
+                $"Saved:\n{path}\n\nExported files aren't locked with your password, so keep this one somewhere private.\n\n" +
+                "Do you want to open it now?",
+                "Export finished"))
         {
             _services.Dialogs.OpenInWindows(path);
         }

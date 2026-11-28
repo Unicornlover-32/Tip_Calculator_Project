@@ -30,7 +30,7 @@ public sealed class PrintPreviewWindow : Window
         Background = (Brush)Application.Current.FindResource("AppBackgroundBrush");
         FontFamily = new FontFamily("Segoe UI");
         FontSize = 14;
-        Icon = Application.Current.MainWindow?.Icon;
+        Icon = Application.Current.Windows.OfType<Window>().FirstOrDefault(w => w.Icon is not null)?.Icon;
 
         var print = new Button
         {

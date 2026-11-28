@@ -58,7 +58,13 @@ public sealed record AppSettings
 
     public GmRounding GmRounding { get; init; } = GmRounding.Nearest;
 
-    public PayoutRoundingMode PayoutRounding { get; init; } = PayoutRoundingMode.NearestEuro;
+    public PayoutRoundingMode PayoutRounding { get; init; } = PayoutRoundingMode.ChefsUpFloorDown;
+
+    /// <summary>Minutes without use before the app locks itself; 0 means never.</summary>
+    public int AutoLockMinutes { get; init; } = 15;
 
     public CalculationRules ToRules() => new() { FloorSharePercent = FloorSharePercent, GmRounding = GmRounding };
+
+    /// <summary>The choices offered for <see cref="AutoLockMinutes"/>.</summary>
+    public static IReadOnlyList<int> AutoLockChoices { get; } = [5, 15, 30, 60, 0];
 }

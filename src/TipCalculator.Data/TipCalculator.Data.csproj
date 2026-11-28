@@ -1,11 +1,16 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
     <ProjectReference Include="..\TipCalculator.Core\TipCalculator.Core.csproj" />
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
+    <!--
+      The data file is encrypted with SQLite3 Multiple Ciphers (MIT licence), which plugs into Microsoft.Data.Sqlite.
+      Only the ".Core" package is referenced so that no second, unencrypted SQLite build is bundled as well.
+    -->
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.15" />
+    <PackageReference Include="SQLite3MC.PCLRaw.bundle" Version="2.7.1" />
   </ItemGroup>
 
   <PropertyGroup>
@@ -13,5 +18,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="TipCalculator.Tests" />
+  </ItemGroup>
 
 </Project>

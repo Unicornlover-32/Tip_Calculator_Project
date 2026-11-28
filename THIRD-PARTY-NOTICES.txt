@@ -3,6 +3,8 @@ Tip Calculator uses the following open-source components. Thank you to their aut
 .NET runtime and WPF (Microsoft) ............................ MIT License
 Microsoft.Data.Sqlite (Microsoft) ........................... MIT License
 SQLite (sqlite.org) ......................................... Public domain
+SQLite3 Multiple Ciphers 2.7 (Ulrich Telle) ................. MIT License
+  (encrypts the data file; includes SQLite and its NuGet bindings)
 SQLitePCLRaw (Eric Sink) .................................... Apache License 2.0
 CommunityToolkit.Mvvm (.NET Foundation) ..................... MIT License
 ClosedXML and ClosedXML.Parser .............................. MIT License

@@ -45,6 +45,26 @@ public static class Display
 
     public static string DateTime(System.DateTime value) => value.ToString("d MMM yyyy, HH:mm", Culture);
 
+    /// <summary>"Saved 1 Apr 2026, 10:00", plus when the sheet was imported from Excel and when it was last changed.</summary>
+    public static string SavedLine(TipSheet sheet)
+    {
+        ArgumentNullException.ThrowIfNull(sheet);
+        var parts = new List<string> { $"Saved {DateTime(sheet.SavedAt)}" };
+        System.DateTime changedAfter = sheet.SavedAt;
+        if (sheet.ImportedAt is { } imported)
+        {
+            parts.Add($"imported from Excel {DateTime(imported)}");
+            changedAfter = imported;
+        }
+
+        if (sheet.UpdatedAt > changedAfter.AddMinutes(1))
+        {
+            parts.Add($"last changed {DateTime(sheet.UpdatedAt)}");
+        }
+
+        return string.Join(" · ", parts);
+    }
+
     public static string SectionName(StaffSection section, bool isGeneralManager = false) =>
         isGeneralManager
             ? "Floor (GM)"

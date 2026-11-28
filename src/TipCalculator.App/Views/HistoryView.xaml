@@ -16,10 +16,14 @@
 
         <!-- List of saved sheets -->
         <DockPanel>
-            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-                <TextBlock Text="History" Style="{StaticResource PageTitle}" />
-                <TextBlock Text="{Binding CountText}" Style="{StaticResource Muted}" FontSize="14" />
-            </StackPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                <Button DockPanel.Dock="Right" Content="Import from Excel…" Command="{Binding ImportExcelCommand}" VerticalAlignment="Center"
+                        ToolTip="Add tip sheets that Tip Calculator exported to Excel, for example from another PC" />
+                <StackPanel>
+                    <TextBlock Text="History" Style="{StaticResource PageTitle}" />
+                    <TextBlock Text="{Binding CountText}" Style="{StaticResource Muted}" FontSize="14" />
+                </StackPanel>
+            </DockPanel>
             <Grid>
                 <DataGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" AutomationProperties.Name="Saved tip sheets">
                     <DataGrid.Columns>
@@ -30,7 +34,8 @@
                                             HeaderStyle="{StaticResource RightHeader}" ElementStyle="{StaticResource RightCell}" />
                     </DataGrid.Columns>
                 </DataGrid>
-                <TextBlock Text="When you save a tip sheet, it appears here." Style="{StaticResource Muted}" FontSize="14"
+                <TextBlock Text="When you save a tip sheet, it appears here. Tip sheets exported to Excel can be brought in with Import from Excel."
+                           Style="{StaticResource Muted}" FontSize="14" TextAlignment="Center" MaxWidth="360"
                            HorizontalAlignment="Center" VerticalAlignment="Center"
                            Visibility="{Binding Rows.Count, Converter={StaticResource NoneToVisibility}}" />
             </Grid>

@@ -405,8 +405,9 @@ public sealed partial class PayoutViewModel : ObservableObject
             : $"{paid} of {Rows.Count} envelopes ticked as packed or paid";
     }
 
-    private static string RoundingText(PayoutRoundingMode mode) => mode switch
+    internal static string RoundingText(PayoutRoundingMode mode) => mode switch
     {
+        PayoutRoundingMode.ChefsUpFloorDown => "chefs rounded up, floor staff rounded down to whole euros",
         PayoutRoundingMode.RoundDown => "payouts rounded down to whole euros",
         PayoutRoundingMode.ShareEveryEuro => "every euro shared out",
         _ => "payouts rounded to the nearest euro",

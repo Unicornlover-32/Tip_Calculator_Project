@@ -620,6 +620,21 @@ public sealed partial class TipSheetViewModel : ObservableObject
         ScheduleDraft();
     }
 
+    /// <summary>
+    /// Tip sheets were imported: a blank new sheet starts again so its start date follows the latest period, and the
+    /// date warning is brought up to date otherwise.
+    /// </summary>
+    public void OnSheetsImported()
+    {
+        if (!IsEditing && !HasUnsavedWork)
+        {
+            StartNew();
+            return;
+        }
+
+        UpdateDateWarning();
+    }
+
     /// <summary>The rules in Settings changed: a new sheet's results must be worked out again.</summary>
     public void OnRulesChanged()
     {

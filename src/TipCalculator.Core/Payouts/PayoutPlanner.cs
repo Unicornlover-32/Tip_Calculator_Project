@@ -23,7 +23,8 @@ public static class PayoutPlanner
 
         var people = GroupByPerson(result.Lines);
         decimal[] exact = people.Select(p => p.Parts.Sum(part => part.Amount)).ToArray();
-        int[] rounded = RoundPayouts(exact, cash.Total, rounding);
+        StaffSection[] sections = people.Select(p => RoundingSection(p.Parts)).ToArray();
+        int[] rounded = RoundPayouts(exact, cash.Total, rounding, sections);
         var (order, allocation) = Allocate(people, exact, rounded, inPot);
         var notes = new List<string>(allocation.Notes);
 
@@ -31,7 +32,10 @@ public static class PayoutPlanner
         // right coins for that (e.g. €1 left over but no €1 coins), share the leftover out instead.
         if (!allocation.IsComplete && rounding != PayoutRoundingMode.ShareEveryEuro)
         {
-            int[] shared = RoundPayouts(exact, cash.Total, PayoutRoundingMode.ShareEveryEuro);
+            // Chefs keep their rounding up; the leftover goes to whoever was paid furthest below what they earned.
+            int[] shared = rounding == PayoutRoundingMode.ChefsUpFloorDown
+                ? ShareLeftover(exact, rounded, cash.Total)
+                : RoundPayouts(exact, cash.Total, PayoutRoundingMode.ShareEveryEuro);
             var (sharedOrder, sharedAllocation) = Allocate(people, exact, shared, inPot);
             if (sharedAllocation.IsComplete)
             {
@@ -46,6 +50,21 @@ public static class PayoutPlanner
                 notes.Insert(0,
                     "The pot didn't have the right coins to leave the rounding difference behind, so it has been shared out instead: " +
                     string.Join(", ", extras) + ".");
+            }
+        }
+
+        // Rounding every chef up can, in rare cases, come to more than the floor staff's rounding down leaves spare.
+        if (rounding == PayoutRoundingMode.ChefsUpFloorDown)
+        {
+            var notRoundedUp = Enumerable.Range(0, people.Count)
+                .Where(i => sections[i] == StaffSection.Chef && rounded[i] < Math.Ceiling(exact[i]))
+                .Select(i => $"{people[i].Name} ({Display.Money(exact[i])} → {Display.Euros(rounded[i])})")
+                .ToList();
+            if (notRoundedUp.Count > 0)
+            {
+                notes.Insert(0,
+                    "There wasn't enough cash in the pot to round every chef up, so " + string.Join(", ", notRoundedUp) +
+                    (notRoundedUp.Count == 1 ? " was" : " were") + " rounded down instead.");
             }
         }
 
@@ -92,16 +111,34 @@ public static class PayoutPlanner
     /// Rounds each person's exact amount to whole euros (open question Q1) and makes sure the total never
     /// comes to more than the cash in the pot.
     /// </summary>
-    public static int[] RoundPayouts(IReadOnlyList<decimal> exact, int available, PayoutRoundingMode mode)
+    /// <param name="sections">
+    /// Which rule applies to each person (see <see cref="RoundingSection"/>). Only used by
+    /// <see cref="PayoutRoundingMode.ChefsUpFloorDown"/>; anyone without one is rounded to the nearest euro.
+    /// </param>
+    public static int[] RoundPayouts(
+        IReadOnlyList<decimal> exact, int available, PayoutRoundingMode mode, IReadOnlyList<StaffSection>? sections = null)
     {
         ArgumentNullException.ThrowIfNull(exact);
+        if (sections is not null && sections.Count != exact.Count)
+        {
+            throw new ArgumentException("There must be one section per person.", nameof(sections));
+        }
+
         int n = exact.Count;
         var rounded = new int[n];
         for (int i = 0; i < n; i++)
         {
-            rounded[i] = mode == PayoutRoundingMode.NearestEuro
-                ? (int)Math.Round(exact[i], 0, MidpointRounding.AwayFromZero)
-                : (int)Math.Floor(exact[i]);
+            rounded[i] = mode switch
+            {
+                PayoutRoundingMode.NearestEuro => Nearest(exact[i]),
+                PayoutRoundingMode.ChefsUpFloorDown => sections?[i] switch
+                {
+                    StaffSection.Chef => (int)Math.Ceiling(exact[i]),
+                    StaffSection.Floor => (int)Math.Floor(exact[i]),
+                    _ => Nearest(exact[i]),
+                },
+                _ => (int)Math.Floor(exact[i]),
+            };
         }
 
         if (mode == PayoutRoundingMode.ShareEveryEuro && n > 0)
@@ -144,6 +181,50 @@ public static class PayoutPlanner
         }
 
         return rounded;
+    }
+
+    /// <summary>
+    /// The rule a person's envelope follows under <see cref="PayoutRoundingMode.ChefsUpFloorDown"/>: chefs (even with a
+    /// static amount as well) are rounded as chefs, floor staff and the general manager as floor, and anyone who
+    /// only has a static amount as static.
+    /// </summary>
+    public static StaffSection RoundingSection(IEnumerable<PayoutPart> parts)
+    {
+        ArgumentNullException.ThrowIfNull(parts);
+        var list = parts as IReadOnlyCollection<PayoutPart> ?? parts.ToList();
+        return list.Any(p => p.Section == StaffSection.Chef) ? StaffSection.Chef
+            : list.Any(p => p.Section == StaffSection.Floor) ? StaffSection.Floor
+            : StaffSection.Static;
+    }
+
+    private static int Nearest(decimal value) => (int)Math.Round(value, 0, MidpointRounding.AwayFromZero);
+
+    /// <summary>
+    /// Hands out the euros that <paramref name="rounded"/> leaves in the pot, one at a time, to whoever is paid
+    /// furthest below what they earned. Used when the leftover can't physically stay in the pot.
+    /// </summary>
+    private static int[] ShareLeftover(IReadOnlyList<decimal> exact, int[] rounded, int available)
+    {
+        int n = exact.Count;
+        var shared = (int[])rounded.Clone();
+        if (n == 0)
+        {
+            return shared;
+        }
+
+        int target = (int)Math.Min(available, Math.Round(exact.Sum(), 0, MidpointRounding.AwayFromZero));
+        int extra = target - shared.Sum();
+        int[] byShortfall = Enumerable.Range(0, n)
+            .OrderByDescending(i => exact[i] - rounded[i])
+            .ThenByDescending(i => exact[i])
+            .ThenBy(i => i)
+            .ToArray();
+        for (int t = 0; t < extra; t++)
+        {
+            shared[byShortfall[t % n]]++;
+        }
+
+        return shared;
     }
 
     private static List<(long StaffId, string Name, List<PayoutPart> Parts)> GroupByPerson(IEnumerable<TipLine> lines)

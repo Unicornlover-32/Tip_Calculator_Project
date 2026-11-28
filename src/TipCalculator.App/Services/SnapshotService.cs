@@ -21,9 +21,34 @@ public sealed class SnapshotService
     {
         _folder = folder;
         Directory.CreateDirectory(folder);
+        IsActive = true;
         _timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(250) };
         _timer.Tick += (_, _) => Poll();
         _timer.Start();
+    }
+
+    /// <summary>True during an automated check (the app was started with <c>--snapshot-dir</c>).</summary>
+    public static bool IsActive { get; private set; }
+
+    /// <summary>
+    /// During an automated check, windows open just past the right-hand edge of the desktop and don't take the focus,
+    /// so they never cover or interrupt whatever the person using the PC is doing. Does nothing otherwise.
+    /// </summary>
+    public static void KeepOutOfTheWay(Window window)
+    {
+        if (!IsActive)
+        {
+            return;
+        }
+
+        window.ShowActivated = false;
+        window.WindowState = WindowState.Normal;
+        if (window.Owner is null)
+        {
+            window.WindowStartupLocation = WindowStartupLocation.Manual;
+            window.Left = SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth + 100;
+            window.Top = SystemParameters.VirtualScreenTop;
+        }
     }
 
     public static SnapshotService? StartIfRequested(string[] args)

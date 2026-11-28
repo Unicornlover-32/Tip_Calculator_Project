@@ -89,6 +89,14 @@ internal static class Sql
     public static DateTime Time(this SqliteDataReader reader, string column) =>
         DateTime.Parse(reader.GetString(reader.GetOrdinal(column)), Invariant, DateTimeStyles.RoundtripKind).ToLocalTime();
 
+    public static DateTime? NullableTime(this SqliteDataReader reader, string column)
+    {
+        int ordinal = reader.GetOrdinal(column);
+        return reader.IsDBNull(ordinal)
+            ? null
+            : DateTime.Parse(reader.GetString(ordinal), Invariant, DateTimeStyles.RoundtripKind).ToLocalTime();
+    }
+
     public static long Long(this SqliteDataReader reader, string column) => reader.GetInt64(reader.GetOrdinal(column));
 
     public static long? NullableLong(this SqliteDataReader reader, string column)

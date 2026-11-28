@@ -8,6 +8,7 @@ public sealed partial class TipDatabase
     private const string FloorShareKey = "Rules.FloorSharePercent";
     private const string GmRoundingKey = "Rules.GmRounding";
     private const string PayoutRoundingKey = "Payout.Rounding";
+    private const string AutoLockKey = "Security.AutoLockMinutes";
 
     public string? GetSetting(string key)
     {
@@ -45,6 +46,10 @@ public sealed partial class TipDatabase
             PayoutRounding = Enum.TryParse(GetSetting(PayoutRoundingKey), out PayoutRoundingMode payout) && Enum.IsDefined(payout)
                 ? payout
                 : defaults.PayoutRounding,
+            AutoLockMinutes = int.TryParse(GetSetting(AutoLockKey), NumberStyles.None, CultureInfo.InvariantCulture, out int minutes)
+                && AppSettings.AutoLockChoices.Contains(minutes)
+                ? minutes
+                : defaults.AutoLockMinutes,
         };
     }
 
@@ -54,5 +59,6 @@ public sealed partial class TipDatabase
         SetSetting(FloorShareKey, settings.FloorSharePercent.ToString(CultureInfo.InvariantCulture));
         SetSetting(GmRoundingKey, settings.GmRounding.ToString());
         SetSetting(PayoutRoundingKey, settings.PayoutRounding.ToString());
+        SetSetting(AutoLockKey, settings.AutoLockMinutes.ToString(CultureInfo.InvariantCulture));
     }
 }

@@ -221,6 +221,8 @@ public sealed partial class TipDatabase
             Payout = payout,
             SavedAt = period.SavedAt,
             UpdatedAt = period.UpdatedAt,
+            ImportedFrom = period.ImportedFrom,
+            ImportedAt = period.ImportedAt,
         };
     }
 
@@ -228,6 +230,86 @@ public sealed partial class TipDatabase
     public long SaveSheet(TipSheet sheet)
     {
         ArgumentNullException.ThrowIfNull(sheet);
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction();
+        var now = DateTime.UtcNow;
+        var saved = SaveSheetCore(connection, transaction, sheet, staffId => staffId, now);
+        transaction.Commit();
+        saved.Apply(sheet);
+        return sheet.Id;
+    }
+
+    /// <summary>
+    /// Adds tip sheets imported from Excel, and any new staff they need, in one go: either everything is saved or
+    /// nothing is. New staff must have placeholder ids below zero (-1, -2, …), which the sheets use to refer to them;
+    /// they are given their real ids once saved.
+    /// </summary>
+    public void ImportSheets(IReadOnlyList<StaffMember> newStaff, IReadOnlyList<TipSheet> sheets)
+    {
+        ArgumentNullException.ThrowIfNull(newStaff);
+        ArgumentNullException.ThrowIfNull(sheets);
+        if (newStaff.Any(s => s.Id >= 0) || newStaff.Select(s => s.Id).Distinct().Count() != newStaff.Count)
+        {
+            throw new ArgumentException("New staff need different placeholder ids below zero.", nameof(newStaff));
+        }
+
+        if (sheets.Any(s => s.Id != 0))
+        {
+            throw new ArgumentException("Imported tip sheets must be new sheets.", nameof(sheets));
+        }
+
+        foreach (var staff in newStaff)
+        {
+            ValidateStaff(staff);
+        }
+
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction();
+        var now = DateTime.UtcNow;
+        var realIds = new Dictionary<long, long>();
+        foreach (var staff in newStaff)
+        {
+            realIds[staff.Id] = InsertStaff(connection, transaction, staff, now);
+        }
+
+        long MapStaff(long id) => id >= 0
+            ? id
+            : realIds.TryGetValue(id, out long real) ? real : throw new ArgumentException($"Unknown new staff member {id}.", nameof(sheets));
+
+        var saved = sheets.Select(sheet => SaveSheetCore(connection, transaction, sheet, MapStaff, now)).ToList();
+        transaction.Commit();
+
+        foreach (var staff in newStaff)
+        {
+            staff.Name = staff.Name.Trim();
+            staff.Id = realIds[staff.Id];
+        }
+
+        for (int i = 0; i < sheets.Count; i++)
+        {
+            saved[i].Apply(sheets[i]);
+        }
+    }
+
+    /// <summary>What saving changed about a sheet, applied to the object only once the transaction has committed.</summary>
+    private sealed record SavedSheet(long Id, DateTime SavedAtUtc, DateTime UpdatedAtUtc, bool IsNew)
+    {
+        public void Apply(TipSheet sheet)
+        {
+            sheet.Id = Id;
+            if (IsNew)
+            {
+                sheet.SavedAt = SavedAtUtc.ToLocalTime();
+            }
+
+            sheet.UpdatedAt = UpdatedAtUtc.ToLocalTime();
+        }
+    }
+
+    /// <param name="mapStaff">Turns the staff ids on the sheet into the ids stored (used for new staff on imports).</param>
+    private static SavedSheet SaveSheetCore(
+        SqliteConnection connection, SqliteTransaction transaction, TipSheet sheet, Func<long, long> mapStaff, DateTime now)
+    {
         if (sheet.EndDate < sheet.StartDate)
         {
             throw new ArgumentException("The end date must be on or after the start date.", nameof(sheet));
@@ -236,40 +318,42 @@ public sealed partial class TipDatabase
         var r = sheet.Result;
         var input = sheet.Input;
         var payout = sheet.Payout;
-        var now = DateTime.UtcNow;
+
+        // An imported sheet keeps the date it was first saved on, as shown in the Excel file.
+        bool isNew = sheet.Id == 0;
+        DateTime savedAt = isNew && sheet.IsImported && sheet.SavedAt != default ? sheet.SavedAt.ToUniversalTime() : now;
+        DateTime updatedAt = isNew && sheet.IsImported ? savedAt : now;
         (string, object?)[] values =
         [
             ("$start", sheet.StartDate), ("$end", sheet.EndDate), ("$total", r.Total), ("$staticTotal", r.StaticTotal),
             ("$remaining", r.Remaining), ("$floorShare", input.Rules.FloorSharePercent), ("$floorPool", r.FloorPool),
             ("$chefPool", r.ChefPool), ("$chefHours", r.TotalChefHours), ("$chefRate", r.ChefHourlyRate),
-            ("$topChef", r.TopChefAmount), ("$gmStaff", input.GeneralManager?.StaffId),
+            ("$topChef", r.TopChefAmount), ("$gmStaff", input.GeneralManager is { } gm ? mapStaff(gm.StaffId) : null),
             ("$gmMode", input.GeneralManager?.Mode ?? GmMode.None), ("$gmManual", input.GeneralManager?.ManualAmount),
             ("$gmRounding", input.Rules.GmRounding), ("$gmStep", input.Rules.GmRoundingStep), ("$gmAmount", r.GmAmount),
             ("$floorForStaff", r.FloorPoolForStaff), ("$floorHours", r.TotalFloorHours), ("$floorRate", r.FloorHourlyRate),
             ("$noChefs", r.NoChefs), ("$payoutRounding", input.PayoutRounding), ("$payoutMethod", payout.Method),
             ("$payoutNotes", payout.Notes.Count == 0 ? null : string.Join("\n", payout.Notes)),
             ("$payoutBlocked", payout.BlockingError), ("$leftOver", payout.IsBlocked ? 0 : payout.LeftOverTotal),
-            ("$now", now), ("$id", sheet.Id),
+            ("$savedAt", savedAt), ("$now", updatedAt), ("$importedFrom", sheet.ImportedFrom),
+            ("$importedAt", sheet.ImportedAt), ("$id", sheet.Id),
         ];
 
-        using var connection = Open();
-        using var transaction = connection.BeginTransaction();
         long id = sheet.Id;
-        if (id == 0)
+        if (isNew)
         {
             id = Sql.RunScalar(connection, transaction,
                 """
                 INSERT INTO TipPeriod (StartDate, EndDate, Total, StaticTotal, Remaining, FloorSharePercent, FloorPool, ChefPool,
                     TotalChefHours, ChefHourlyRate, TopChefAmount, GMStaffId, GMMode, GMManualAmount, GMRounding, GMRoundingStep,
                     GMAmount, FloorPoolForStaff, TotalFloorHours, FloorHourlyRate, NoChefs, PayoutRounding, PayoutMethod,
-                    PayoutNotes, PayoutBlocked, LeftOver, SavedAt, UpdatedAt)
+                    PayoutNotes, PayoutBlocked, LeftOver, SavedAt, UpdatedAt, ImportedFrom, ImportedAt)
                 VALUES ($start, $end, $total, $staticTotal, $remaining, $floorShare, $floorPool, $chefPool,
                     $chefHours, $chefRate, $topChef, $gmStaff, $gmMode, $gmManual, $gmRounding, $gmStep,
                     $gmAmount, $floorForStaff, $floorHours, $floorRate, $noChefs, $payoutRounding, $payoutMethod,
-                    $payoutNotes, $payoutBlocked, $leftOver, $now, $now);
+                    $payoutNotes, $payoutBlocked, $leftOver, $savedAt, $now, $importedFrom, $importedAt);
                 SELECT last_insert_rowid();
                 """, values);
-            sheet.SavedAt = now.ToLocalTime();
         }
         else
         {
@@ -310,7 +394,7 @@ public sealed partial class TipDatabase
                 INSERT INTO TipEntry (PeriodId, StaffId, Section, IsGM, Hours, FixedAmount, TipAmount, Note, SortOrder)
                 VALUES ($id, $staff, $section, $gm, $hours, $fixed, $tip, $note, $order);
                 """,
-                ("$id", id), ("$staff", line.StaffId), ("$section", line.Section), ("$gm", line.IsGeneralManager),
+                ("$id", id), ("$staff", mapStaff(line.StaffId)), ("$section", line.Section), ("$gm", line.IsGeneralManager),
                 ("$hours", line.Hours), ("$fixed", line.Section == StaffSection.Static ? (decimal?)line.Amount : null),
                 ("$tip", line.Amount), ("$note", line.Note), ("$order", order++));
         }
@@ -323,16 +407,13 @@ public sealed partial class TipDatabase
                 INSERT INTO Payout (PeriodId, StaffId, ExactAmount, RoundedPayout, N50, N20, N10, N5, N2, N1, Shortfall, PaidOut, SortOrder)
                 VALUES ($id, $staff, $exact, $payout, $n50, $n20, $n10, $n5, $n2, $n1, $short, $paid, $order);
                 """,
-                ("$id", id), ("$staff", envelope.StaffId), ("$exact", envelope.ExactAmount), ("$payout", envelope.Payout),
+                ("$id", id), ("$staff", mapStaff(envelope.StaffId)), ("$exact", envelope.ExactAmount), ("$payout", envelope.Payout),
                 ("$n50", envelope.Counts[0]), ("$n20", envelope.Counts[1]), ("$n10", envelope.Counts[2]),
                 ("$n5", envelope.Counts[3]), ("$n2", envelope.Counts[4]), ("$n1", envelope.Counts[5]),
                 ("$short", envelope.Shortfall), ("$paid", envelope.IsPaid), ("$order", order++));
         }
 
-        transaction.Commit();
-        sheet.Id = id;
-        sheet.UpdatedAt = now.ToLocalTime();
-        return id;
+        return new SavedSheet(id, savedAt, updatedAt, isNew);
     }
 
     /// <summary>Permanently deletes a saved tip sheet (and its cash count, entries and payouts).</summary>
@@ -377,7 +458,9 @@ public sealed partial class TipDatabase
         string? PayoutNotes,
         string? PayoutBlocked,
         DateTime SavedAt,
-        DateTime UpdatedAt)
+        DateTime UpdatedAt,
+        string? ImportedFrom,
+        DateTime? ImportedAt)
     {
         public static PeriodRow Read(SqliteDataReader r) => new(
             r.Date("StartDate"), r.Date("EndDate"), r.Decimal("Total"), r.Decimal("StaticTotal"), r.Decimal("Remaining"),
@@ -386,6 +469,7 @@ public sealed partial class TipDatabase
             r.NullableDecimal("GMManualAmount"), (GmRounding)r.Int("GMRounding"), r.Decimal("GMRoundingStep"),
             r.Decimal("GMAmount"), r.Decimal("FloorPoolForStaff"), r.Decimal("TotalFloorHours"), r.Decimal("FloorHourlyRate"),
             r.Bool("NoChefs"), (PayoutRoundingMode)r.Int("PayoutRounding"), (AllocationMethod)r.Int("PayoutMethod"),
-            r.NullableString("PayoutNotes"), r.NullableString("PayoutBlocked"), r.Time("SavedAt"), r.Time("UpdatedAt"));
+            r.NullableString("PayoutNotes"), r.NullableString("PayoutBlocked"), r.Time("SavedAt"), r.Time("UpdatedAt"),
+            r.NullableString("ImportedFrom"), r.NullableTime("ImportedAt"));
     }
 }

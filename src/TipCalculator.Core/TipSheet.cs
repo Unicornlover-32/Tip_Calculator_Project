@@ -22,5 +22,13 @@ public sealed class TipSheet
 
     public DateTime UpdatedAt { get; set; }
 
+    /// <summary>The Excel file the sheet was imported from, or null if it was worked out in the app.</summary>
+    public string? ImportedFrom { get; set; }
+
+    /// <summary>When the sheet was imported (local time), or null.</summary>
+    public DateTime? ImportedAt { get; set; }
+
+    public bool IsImported => ImportedAt is not null;
+
     public string PeriodText => Display.Period(StartDate, EndDate);
 }

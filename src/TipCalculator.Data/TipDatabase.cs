@@ -6,26 +6,31 @@ namespace TipCalculator.Data;
 /// All of the app's data, kept in one SQLite file on this PC (brief section 8).
 /// Every change is written straight away, so nothing is lost when the app is closed.
 /// </summary>
+/// <remarks>
+/// When a <c>password</c> is given the whole file is encrypted (SQLite3 Multiple Ciphers, ChaCha20-Poly1305), so it
+/// can't be read without it. The app passes the random data key held by <see cref="Security.DataVault"/>.
+/// </remarks>
 public sealed partial class TipDatabase
 {
-    public const int SchemaVersion = 1;
+    /// <summary>2: imported sheets are marked, and chefs-up / floor-down became the default payout rounding.</summary>
+    public const int SchemaVersion = 2;
 
     private readonly string _connectionString;
 
-    public TipDatabase(string databasePath)
+    public TipDatabase(string databasePath, string? password = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
         DatabasePath = Path.GetFullPath(databasePath);
-        _connectionString = new SqliteConnectionStringBuilder
-        {
-            DataSource = DatabasePath,
-            Mode = SqliteOpenMode.ReadWriteCreate,
-            ForeignKeys = true,
-            DefaultTimeout = 10,
-        }.ToString();
+        Password = string.IsNullOrEmpty(password) ? null : password;
+        _connectionString = ConnectionString(DatabasePath, Password, SqliteOpenMode.ReadWriteCreate, pooling: true);
     }
 
     public string DatabasePath { get; }
+
+    /// <summary>The key the file is encrypted with, or null for an unencrypted file.</summary>
+    internal string? Password { get; }
+
+    public bool IsEncrypted => Password is not null;
 
     /// <summary>Creates the data file and tables if needed, and upgrades older files.</summary>
     public void Initialize()
@@ -45,6 +50,15 @@ public sealed partial class TipDatabase
             Sql.Execute(connection, SchemaV1, transaction);
             Sql.Execute(connection, "PRAGMA user_version = 1;", transaction);
             transaction.Commit();
+            version = 1;
+        }
+
+        if (version < 2)
+        {
+            using var transaction = connection.BeginTransaction();
+            Sql.Execute(connection, UpgradeToV2, transaction);
+            Sql.Execute(connection, "PRAGMA user_version = 2;", transaction);
+            transaction.Commit();
         }
     }
 
@@ -54,6 +68,27 @@ public sealed partial class TipDatabase
         connection.Open();
         return connection;
     }
+
+    internal static string ConnectionString(string path, string? password, SqliteOpenMode mode, bool pooling) =>
+        new SqliteConnectionStringBuilder
+        {
+            DataSource = path,
+            Mode = mode,
+            ForeignKeys = true,
+            DefaultTimeout = 10,
+            Pooling = pooling,
+            Password = password,
+        }.ToString();
+
+    /// <summary>
+    /// Version 2: tip sheets brought in from an Excel export remember where they came from, and anyone still on the
+    /// old default payout rounding (nearest euro) moves to the new default: chefs rounded up, floor rounded down.
+    /// </summary>
+    private const string UpgradeToV2 = """
+        ALTER TABLE TipPeriod ADD COLUMN ImportedFrom TEXT NULL;
+        ALTER TABLE TipPeriod ADD COLUMN ImportedAt   TEXT NULL;
+        UPDATE Setting SET Value = 'ChefsUpFloorDown' WHERE Key = 'Payout.Rounding' AND Value = 'NearestEuro';
+        """;
 
     private const string SchemaV1 = """
         CREATE TABLE Staff (

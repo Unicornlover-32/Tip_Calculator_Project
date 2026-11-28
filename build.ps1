@@ -13,10 +13,10 @@
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File .\build.ps1
 .EXAMPLE
-    powershell -ExecutionPolicy Bypass -File .\build.ps1 -Version 1.1.0
+    powershell -ExecutionPolicy Bypass -File .\build.ps1 -Version 1.2.0
 #>
 param(
-    [string]$Version = "1.0.0",
+    [string]$Version = "1.1.0",
     [string]$Configuration = "Release",
     [string]$StagingDir = (Join-Path $env:TEMP "TipCalculatorBuild"),
     [switch]$SkipTests
@@ -36,7 +36,19 @@ function Find-Tool([string]$name, [string[]]$candidates) {
     throw "Couldn't find $name. See README.md (Building) for what to install."
 }
 
-$dotnet = Find-Tool "dotnet" @("$env:LOCALAPPDATA\Microsoft\dotnet\dotnet.exe", "$env:ProgramFiles\dotnet\dotnet.exe")
+# The first "dotnet" on the PATH may be a runtime-only install with no SDK, so use the first one that has an SDK.
+function Find-DotnetSdk {
+    $candidates = @((Get-Command dotnet -ErrorAction SilentlyContinue).Source,
+        "$env:LOCALAPPDATA\Microsoft\dotnet\dotnet.exe", "$env:ProgramFiles\dotnet\dotnet.exe") |
+        Where-Object { $_ -and (Test-Path $_) } | Select-Object -Unique
+    foreach ($candidate in $candidates) {
+        $sdks = & $candidate --list-sdks 2>$null
+        if ($LASTEXITCODE -eq 0 -and $sdks) { return $candidate }
+    }
+    throw "Couldn't find the .NET SDK. See README.md (Building) for what to install."
+}
+
+$dotnet = Find-DotnetSdk
 $iscc = Find-Tool "ISCC" @(
     "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe",
     "$env:ProgramFiles\Inno Setup 7\ISCC.exe",

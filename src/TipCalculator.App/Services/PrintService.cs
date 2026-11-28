@@ -27,10 +27,56 @@ public static class PrintService
     /// <summary>A4 paper in device-independent pixels (1/96 inch).</summary>
     public static Size A4 { get; } = new(793.7, 1122.5);
 
-    public static void ShowPreview(string title, Func<Size, FlowDocument> build)
+    public static void ShowPreview(string title, Func<Size, FlowDocument> build, Window? owner = null)
     {
-        var window = new PrintPreviewWindow(title, build) { Owner = Application.Current.MainWindow };
+        owner ??= Application.Current.MainWindow;
+        var window = new PrintPreviewWindow(title, build);
+        if (owner is { IsVisible: true })
+        {
+            window.Owner = owner;
+        }
+        else
+        {
+            window.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        }
+
         window.ShowDialog();
+    }
+
+    /// <summary>One page with the recovery code, to keep somewhere safe.</summary>
+    public static FlowDocument RecoveryCodeDocument(Size page, string recoveryCode)
+    {
+        var doc = NewDocument(page);
+        doc.Blocks.Add(Title("Tip Calculator recovery code"));
+        doc.Blocks.Add(Line($"Made on {Display.LongDate(DateOnly.FromDateTime(DateTime.Today))}", 10.5, Muted, bottom: 18));
+        doc.Blocks.Add(Line(
+            "If you forget your Tip Calculator password, this code is the only way back into the tip records. " +
+            "Keep this page somewhere safe, away from the PC — for example with the restaurant's other important papers.",
+            12, bottom: 18));
+
+        var code = new Paragraph(new Run(recoveryCode))
+        {
+            FontFamily = new FontFamily("Consolas, Courier New"),
+            FontSize = 26,
+            FontWeight = FontWeights.Bold,
+            TextAlignment = TextAlignment.Center,
+            Padding = new Thickness(12, 16, 12, 16),
+            BorderBrush = Rule,
+            BorderThickness = new Thickness(1.5),
+            Background = Shade,
+            Margin = new Thickness(0, 0, 0, 18),
+        };
+        doc.Blocks.Add(code);
+
+        doc.Blocks.Add(Heading("How to use it"));
+        doc.Blocks.Add(Line("1.  Open Tip Calculator and click “Forgot your password?”.", 12));
+        doc.Blocks.Add(Line("2.  Type the code above (capital letters or small letters both work).", 12));
+        doc.Blocks.Add(Line("3.  Choose a new password.", 12, bottom: 14));
+        doc.Blocks.Add(Line(
+            "Anyone who has this code can open the tip records, so don't keep it with the PC or share it. " +
+            "If you think someone else has seen it, make a new code in Tip Calculator: Settings → Password → Get a new recovery code.",
+            10.5, Muted));
+        return doc;
     }
 
     /// <summary>The full payout table followed by one slip per envelope.</summary>
@@ -84,13 +130,7 @@ public static class PrintService
         var doc = NewDocument(page);
         doc.Blocks.Add(Title("Tip sheet"));
         doc.Blocks.Add(Line($"Tip period: {sheet.PeriodText}", 13));
-        string saved = $"Saved {Display.DateTime(sheet.SavedAt)}";
-        if (sheet.UpdatedAt > sheet.SavedAt.AddMinutes(1))
-        {
-            saved += $" · last changed {Display.DateTime(sheet.UpdatedAt)}";
-        }
-
-        doc.Blocks.Add(Line(saved, 10.5, Muted, bottom: 12));
+        doc.Blocks.Add(Line(Display.SavedLine(sheet), 10.5, Muted, bottom: 12));
 
         doc.Blocks.Add(Heading("How the tips were shared"));
         var summary = NewTable(3, 1.3);

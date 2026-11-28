@@ -36,24 +36,31 @@ public sealed partial class TipDatabase
         ValidateStaff(staff);
         using var connection = Open();
         using var transaction = connection.BeginTransaction();
-        var now = DateTime.UtcNow;
+        long id = InsertStaff(connection, transaction, staff, DateTime.UtcNow);
+        transaction.Commit();
         staff.Name = staff.Name.Trim();
-        staff.Id = Sql.RunScalar(connection, transaction,
+        staff.Id = id;
+        return id;
+    }
+
+    /// <summary>Inserts a (validated) staff member and returns the new id. Doesn't change the object.</summary>
+    private static long InsertStaff(SqliteConnection connection, SqliteTransaction transaction, StaffMember staff, DateTime now)
+    {
+        long id = Sql.RunScalar(connection, transaction,
             """
             INSERT INTO Staff (Name, Section, IsGM, IsActive, CreatedAt, UpdatedAt)
             VALUES ($name, $section, $gm, $active, $now, $now);
             SELECT last_insert_rowid();
             """,
-            ("$name", staff.Name), ("$section", staff.Section), ("$gm", staff.IsGeneralManager),
+            ("$name", staff.Name.Trim()), ("$section", staff.Section), ("$gm", staff.IsGeneralManager),
             ("$active", staff.IsActive), ("$now", now));
 
         if (staff.IsGeneralManager)
         {
-            ClearOtherGeneralManagers(connection, transaction, staff.Id);
+            ClearOtherGeneralManagers(connection, transaction, id);
         }
 
-        transaction.Commit();
-        return staff.Id;
+        return id;
     }
 
     public void UpdateStaff(StaffMember staff)

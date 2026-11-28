@@ -19,6 +19,14 @@
     <DockPanel>
         <Border DockPanel.Dock="Top" Background="{StaticResource HeaderBrush}" Padding="22,10">
             <DockPanel>
+                <Button DockPanel.Dock="Right" Style="{StaticResource HeaderButton}" Command="{Binding LockCommand}" Margin="14,0,0,0"
+                        VerticalAlignment="Center" AutomationProperties.Name="Lock"
+                        ToolTip="Hide the tip records until the password is typed again">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE72E;" FontFamily="Segoe MDL2 Assets" FontSize="13" VerticalAlignment="Center" Margin="0,0,7,0" />
+                        <TextBlock Text="Lock" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
                 <Border DockPanel.Dock="Right" Background="#1C5C55" CornerRadius="15" Padding="16,6" VerticalAlignment="Center"
                         Visibility="{Binding ToastMessage, Converter={StaticResource NotNullToVisibility}}">
                     <TextBlock Text="{Binding ToastMessage}" Foreground="White" FontSize="13" FontWeight="SemiBold" />

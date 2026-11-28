@@ -42,7 +42,7 @@ public enum GmRounding
 /// <summary>How payouts are rounded to whole euros for the cash envelopes (open question Q1).</summary>
 public enum PayoutRoundingMode
 {
-    /// <summary>Nearest euro (halfway rounds up). Any euros left over stay in the pot. The brief's default.</summary>
+    /// <summary>Nearest euro (halfway rounds up). Any euros left over stay in the pot. The brief's example uses this.</summary>
     NearestEuro = 0,
 
     /// <summary>Always round down. Any euros left over stay in the pot.</summary>
@@ -50,4 +50,11 @@ public enum PayoutRoundingMode
 
     /// <summary>Hand out every euro: the people with the largest cents get the leftover euros.</summary>
     ShareEveryEuro = 2,
+
+    /// <summary>
+    /// Chefs are rounded up to the next whole euro (€69.33 → €70) and floor staff, including the general manager,
+    /// are rounded down (€592.89 → €592). Static amounts on their own go to the nearest euro. Any euros left over
+    /// stay in the pot. The app's default.
+    /// </summary>
+    ChefsUpFloorDown = 3,
 }

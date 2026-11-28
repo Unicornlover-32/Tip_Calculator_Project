@@ -1,5 +1,6 @@
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using TipCalculator.App.Services;
 
 namespace TipCalculator.App.ViewModels;
@@ -60,6 +61,10 @@ public sealed partial class MainViewModel : ObservableObject
 
     public void GoTo(AppTab tab) => SelectedTabIndex = (int)tab;
 
+    /// <summary>Hides everything until the password is typed again (the Lock button in the header).</summary>
+    [RelayCommand]
+    private void Lock() => Services.RequestLock();
+
     /// <summary>Shows a short message in the header for a few seconds.</summary>
     public void Toast(string message)
     {
@@ -80,6 +85,19 @@ public sealed partial class MainViewModel : ObservableObject
         History.Reload();
         Profiles.Reload();
         Payout.ReloadSheets();
+    }
+
+    /// <summary>Tip sheets (and perhaps new staff) were imported from Excel.</summary>
+    public void OnSheetsImported(bool staffAdded)
+    {
+        if (staffAdded)
+        {
+            Staff.Reload();
+            OnStaffChanged();
+        }
+
+        OnSheetsChanged();
+        TipSheet.OnSheetsImported();
     }
 
     public void OnSheetDeleted(long periodId)

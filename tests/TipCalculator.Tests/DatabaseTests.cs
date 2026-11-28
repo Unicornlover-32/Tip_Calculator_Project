@@ -227,47 +227,149 @@ public sealed class DatabaseTests : IDisposable
     }
 
     [Fact]
-    public void Backup_and_restore_bring_back_the_data()
+    public void A_copy_can_replace_the_data_again()
     {
         SaveWorkedExample(out _);
-        string backup = Path.Combine(_folder, "usb", "backup.db");
-        _db.BackupTo(backup);
+        string copy = Path.Combine(_folder, "usb", "copy.db");
+        _db.CopyTo(copy);
 
-        _db.AddStaff(new StaffMember { Name = "Added after backup", Section = StaffSection.Floor });
+        _db.AddStaff(new StaffMember { Name = "Added after the copy", Section = StaffSection.Floor });
         Assert.Equal(10, _db.GetStaff().Count);
 
-        var info = TipDatabase.InspectBackup(backup);
+        var info = TipDatabase.InspectFile(copy, null);
+        Assert.Equal(TipDatabase.SchemaVersion, info.SchemaVersion);
         Assert.Equal(9, info.StaffCount);
         Assert.Equal(1, info.SheetCount);
         Assert.Equal(new DateOnly(2026, 3, 31), info.LatestEndDate);
 
-        string safety = Path.Combine(_folder, "safety.db");
-        _db.RestoreFrom(backup, safety);
+        _db.ReplaceWith(copy, null);
 
         Assert.Equal(9, _db.GetStaff().Count);
         Assert.Single(_db.GetPeriods());
-        Assert.True(File.Exists(safety));
-        Assert.Equal(10, TipDatabase.InspectBackup(safety).StaffCount);
     }
 
     [Fact]
-    public void A_file_that_is_not_a_backup_is_rejected()
+    public void A_file_that_is_not_a_data_file_is_rejected()
     {
         string notABackup = Path.Combine(_folder, "notes.db");
         File.WriteAllText(notABackup, "This is not a database.");
 
-        Assert.Throws<InvalidDataException>(() => TipDatabase.InspectBackup(notABackup));
-        Assert.Throws<InvalidDataException>(() => _db.RestoreFrom(notABackup, Path.Combine(_folder, "safety.db")));
+        Assert.Throws<InvalidDataException>(() => TipDatabase.InspectFile(notABackup, null));
+        Assert.Throws<InvalidDataException>(() => _db.ReplaceWith(notABackup, null));
+        Assert.Equal(StoredFileKind.Other, TipDatabase.DetectFile(notABackup));
+        Assert.Equal(StoredFileKind.PlainDatabase, TipDatabase.DetectFile(_db.DatabasePath));
+        Assert.Equal(StoredFileKind.Missing, TipDatabase.DetectFile(Path.Combine(_folder, "nothing-here.db")));
     }
 
     [Fact]
-    public void Automatic_backup_runs_once_a_day()
+    public void Upgrading_a_version_1_file_keeps_its_sheets_and_moves_to_the_new_payout_rounding()
     {
-        string folder = Path.Combine(_folder, "auto");
+        var sheet = SaveWorkedExample(out _);
+        _db.SaveSettings(new AppSettings { PayoutRounding = PayoutRoundingMode.NearestEuro });
+        using (var connection = new SqliteConnection($"Data Source={_db.DatabasePath};Pooling=False"))
+        {
+            // Turn the file back into a version 1 file, as made by Tip Calculator 1.0.
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "ALTER TABLE TipPeriod DROP COLUMN ImportedFrom; ALTER TABLE TipPeriod DROP COLUMN ImportedAt; PRAGMA user_version = 1;";
+            command.ExecuteNonQuery();
+        }
 
-        Assert.NotNull(_db.AutoBackup(folder));
-        Assert.Null(_db.AutoBackup(folder));
-        Assert.Single(Directory.GetFiles(folder, "*.db"));
+        SqliteConnection.ClearAllPools();
+        _db.Initialize();
+
+        Assert.Equal(PayoutRoundingMode.ChefsUpFloorDown, _db.LoadSettings().PayoutRounding);
+        var loaded = _db.GetSheet(sheet.Id)!;
+        Assert.Equal(PayoutRoundingMode.NearestEuro, loaded.Input.PayoutRounding); // saved sheets keep their own rules
+        Assert.Equal(939, loaded.Payout.Envelopes.Single(e => e.Name == "Mary").Payout);
+        Assert.False(loaded.IsImported);
+    }
+
+    [Fact]
+    public void A_deliberate_choice_of_rounding_survives_the_upgrade()
+    {
+        _db.SaveSettings(new AppSettings { PayoutRounding = PayoutRoundingMode.ShareEveryEuro });
+        using (var connection = new SqliteConnection($"Data Source={_db.DatabasePath};Pooling=False"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "ALTER TABLE TipPeriod DROP COLUMN ImportedFrom; ALTER TABLE TipPeriod DROP COLUMN ImportedAt; PRAGMA user_version = 1;";
+            command.ExecuteNonQuery();
+        }
+
+        SqliteConnection.ClearAllPools();
+        _db.Initialize();
+
+        Assert.Equal(PayoutRoundingMode.ShareEveryEuro, _db.LoadSettings().PayoutRounding);
+    }
+
+    [Fact]
+    public void Imported_sheets_and_new_staff_are_saved_together()
+    {
+        var existing = SaveWorkedExample(out var ids);
+        var newcomer = new StaffMember { Id = -1, Name = "Niamh", Section = StaffSection.Floor };
+        var input = new TipSheetInput
+        {
+            Cash = CashCount.FromQuantities(1, 2, 0, 1, 2, 1), // €100
+            FloorStaff = [new(ids["Mary"], "Mary", 30m), new(-1, "Niamh", 10m)],
+            NoChefsThisPeriod = true,
+        };
+        var result = TipShareCalculator.Calculate(input).Result!;
+        var imported = new TipSheet
+        {
+            StartDate = new DateOnly(2026, 4, 1),
+            EndDate = new DateOnly(2026, 4, 30),
+            Input = input,
+            Result = result,
+            Payout = PayoutPlanner.Plan(result, input.Cash, PayoutRoundingMode.ChefsUpFloorDown),
+            SavedAt = new DateTime(2026, 5, 2, 9, 30, 0),
+            ImportedFrom = "Tip sheet 2026-04-01 to 2026-04-30.xlsx",
+            ImportedAt = new DateTime(2026, 11, 28, 10, 0, 0),
+        };
+
+        _db.ImportSheets([newcomer], [imported]);
+
+        Assert.True(newcomer.Id > 0);
+        Assert.Equal("Niamh", _db.GetStaffMember(newcomer.Id)!.Name);
+        var loaded = _db.GetSheet(imported.Id)!;
+        Assert.True(loaded.IsImported);
+        Assert.Equal("Tip sheet 2026-04-01 to 2026-04-30.xlsx", loaded.ImportedFrom);
+        Assert.Equal(new DateTime(2026, 5, 2, 9, 30, 0), loaded.SavedAt);
+        Assert.Equal(new DateTime(2026, 11, 28, 10, 0, 0), loaded.ImportedAt);
+        Assert.Contains(loaded.Result.Lines, l => l.StaffId == newcomer.Id && l.Amount == 25m);
+        Assert.Contains(loaded.Payout.Envelopes, e => e.StaffId == newcomer.Id && e.Payout == 25);
+        Assert.Equal(2, _db.GetStaffProfile(ids["Mary"])!.Rows.Count);
+        Assert.Equal(25m, _db.GetStaffProfile(newcomer.Id)!.TotalTips);
+        Assert.Equal(2, _db.GetPeriods().Count);
+        Assert.False(_db.GetSheet(existing.Id)!.IsImported);
+    }
+
+    [Fact]
+    public void A_failed_import_saves_nothing()
+    {
+        SaveWorkedExample(out var ids);
+        var input = new TipSheetInput
+        {
+            Cash = CashCount.FromQuantities(0, 1, 0, 0, 0, 0),
+            FloorStaff = [new(-2, "Nobody", 10m)], // refers to a new person who isn't in the list
+            NoChefsThisPeriod = true,
+        };
+        var result = TipShareCalculator.Calculate(input).Result!;
+        var sheet = new TipSheet
+        {
+            StartDate = new DateOnly(2026, 4, 1),
+            EndDate = new DateOnly(2026, 4, 30),
+            Input = input,
+            Result = result,
+            Payout = PayoutPlanner.Plan(result, input.Cash, PayoutRoundingMode.ChefsUpFloorDown),
+            ImportedAt = DateTime.Now,
+        };
+
+        Assert.Throws<ArgumentException>(() =>
+            _db.ImportSheets([new StaffMember { Id = -1, Name = "Someone else", Section = StaffSection.Floor }], [sheet]));
+
+        Assert.Single(_db.GetPeriods());
+        Assert.Equal(ids.Count, _db.GetStaff().Count);
     }
 
     [Fact]

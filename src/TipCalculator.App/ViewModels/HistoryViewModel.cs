@@ -34,9 +34,8 @@ public sealed class SheetDetailsViewModel
     {
         Sheet = sheet;
         Title = $"Tip sheet · {sheet.PeriodText}";
-        SavedText = sheet.UpdatedAt > sheet.SavedAt.AddMinutes(1)
-            ? $"Saved {Display.DateTime(sheet.SavedAt)} · last changed {Display.DateTime(sheet.UpdatedAt)}"
-            : $"Saved {Display.DateTime(sheet.SavedAt)}";
+        SavedText = Display.SavedLine(sheet) +
+                    (sheet.ImportedFrom is { Length: > 0 } file ? $" (file “{file}”)" : "");
         Result = new TipResultViewModel(sheet.Result);
         CashLines = Denominations.All
             .Select((d, i) => new CashLineViewModel(
@@ -146,6 +145,69 @@ public sealed partial class HistoryViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(HasDetails))]
     private void ExportExcel() => Export("Excel workbook (*.xlsx)|*.xlsx", ".xlsx", ExportService.SheetToExcel);
 
+    /// <summary>
+    /// Brings tip sheets that were exported to Excel back into History (for example from another PC, or after starting
+    /// again). Each one is checked against a fresh calculation, and everyone on it gets it in their staff profile.
+    /// </summary>
+    [RelayCommand]
+    private void ImportExcel()
+    {
+        var paths = _services.Dialogs.OpenFiles("Import tip sheets from Excel", "Excel workbooks (*.xlsx)|*.xlsx");
+        if (paths.Count == 0)
+        {
+            return;
+        }
+
+        ImportPlan plan;
+        try
+        {
+            using (new WaitCursor())
+            {
+                plan = ImportPlanner.Plan(paths, _services.Database, _services.Settings, DateTime.Now);
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorLog.Write(ex, "Reading Excel files to import");
+            _services.Dialogs.Error("The files couldn't be read.\n\n" + ex.Message);
+            return;
+        }
+
+        if (!plan.HasSheets)
+        {
+            _services.Dialogs.Warn(plan.Describe(), "Nothing to import");
+            return;
+        }
+
+        var sheets = plan.Sheets;
+        if (!_services.Dialogs.Confirm(
+                plan.Describe() + "\n\nThe tip sheets will be added to History and to everyone's staff profile.\n\n" +
+                (sheets.Count == 1 ? "Import it now?" : "Import them now?"),
+                "Import from Excel"))
+        {
+            return;
+        }
+
+        try
+        {
+            using (new WaitCursor())
+            {
+                _services.Database.ImportSheets(plan.NewStaff, sheets);
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorLog.Write(ex, "Importing tip sheets");
+            _services.Dialogs.Error("The tip sheets couldn't be imported. Nothing has been changed.\n\n" + ex.Message);
+            return;
+        }
+
+        _main.OnSheetsImported(staffAdded: plan.NewStaff.Count > 0);
+        var newest = sheets.MaxBy(s => s.EndDate)!;
+        Selected = Rows.FirstOrDefault(r => r.Id == newest.Id);
+        _main.Toast(sheets.Count == 1 ? $"Tip sheet for {newest.PeriodText} imported." : $"{sheets.Count} tip sheets imported.");
+    }
+
     [RelayCommand(CanExecute = nameof(HasDetails))]
     private void ExportPdf() => Export("PDF document (*.pdf)|*.pdf", ".pdf", ExportService.SheetToPdf);
 
@@ -210,7 +272,10 @@ public sealed partial class HistoryViewModel : ObservableObject
             return;
         }
 
-        if (_services.Dialogs.Confirm($"Saved:\n{path}\n\nDo you want to open it now?", "Export finished"))
+        if (_services.Dialogs.Confirm(
+                $"Saved:\n{path}\n\nExported files aren't locked with your password, so keep this one somewhere private.\n\n" +
+                "Do you want to open it now?",
+                "Export finished"))
         {
             _services.Dialogs.OpenInWindows(path);
         }

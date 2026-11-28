@@ -25,10 +25,15 @@ public static class ExportService
 
     // ===== Excel =====
 
+    /// <summary>
+    /// The workbook can be imported again (History → Import from Excel). Hidden document properties record the rules
+    /// it was worked out with, so the import can check every figure exactly.
+    /// </summary>
     public static void SheetToExcel(TipSheet sheet, string path)
     {
         var r = sheet.Result;
         using var workbook = new XLWorkbook();
+        SheetFileProperties.Write(workbook, sheet);
         var ws = workbook.Worksheets.Add("Tip sheet");
         int row = 1;
         ws.Cell(row, 1).Value = "Tip sheet";
