@@ -1,0 +1,120 @@
+<UserControl x:Class="TipCalculator.App.Views.ResultsPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="clr-namespace:TipCalculator.App.ViewModels"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance Type=vm:TipResultViewModel}">
+    <UserControl.Resources>
+        <DataTemplate x:Key="LineTemplate" DataType="{x:Type vm:ResultLineViewModel}">
+            <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1" Padding="2,7">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="80" />
+                        <ColumnDefinition Width="120" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                        <Run Text="{Binding Name, Mode=OneWay}" />
+                        <Run Text="{Binding Detail, Mode=OneWay}" Foreground="{StaticResource TextMutedBrush}" FontSize="12" />
+                    </TextBlock>
+                    <TextBlock Grid.Column="1" Text="{Binding HoursText}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                               Foreground="{StaticResource TextMutedBrush}" />
+                    <TextBlock Grid.Column="2" Text="{Binding AmountText}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                               FontWeight="SemiBold" />
+                </Grid>
+            </Border>
+        </DataTemplate>
+
+        <Style x:Key="SectionHeader" TargetType="DockPanel">
+            <Setter Property="Margin" Value="0,18,0,2" />
+        </Style>
+
+        <DataTemplate x:Key="ColumnHeadings">
+            <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="2,4">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="80" />
+                        <ColumnDefinition Width="120" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Name" Style="{StaticResource ColumnHeading}" />
+                    <TextBlock Grid.Column="1" Text="Hours" Style="{StaticResource ColumnHeading}" HorizontalAlignment="Right" />
+                    <TextBlock Grid.Column="2" Text="Tip" Style="{StaticResource ColumnHeading}" HorizontalAlignment="Right" />
+                </Grid>
+            </Border>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <StackPanel>
+        <ItemsControl ItemsSource="{Binding Tiles}" Focusable="False">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <UniformGrid Columns="3" />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="{x:Type vm:SummaryTile}">
+                    <Border Style="{StaticResource Tile}">
+                        <StackPanel>
+                            <TextBlock Text="{Binding Label}" Style="{StaticResource TileLabel}" />
+                            <TextBlock Text="{Binding Value}" Style="{StaticResource TileValue}" />
+                        </StackPanel>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <TextBlock Text="{Binding GmExplanation}" Style="{StaticResource Muted}" Margin="0,4,0,0"
+                   Visibility="{Binding GmExplanation, Converter={StaticResource NotNullToVisibility}}" />
+
+        <!-- Floor staff -->
+        <DockPanel Style="{StaticResource SectionHeader}">
+            <TextBlock DockPanel.Dock="Right" Text="{Binding FloorTotalText}" FontWeight="SemiBold" FontSize="15" />
+            <TextBlock Text="{Binding FloorHeading}" Style="{StaticResource SubHeading}" TextTrimming="CharacterEllipsis" />
+        </DockPanel>
+        <ContentControl ContentTemplate="{StaticResource ColumnHeadings}" Focusable="False" />
+        <ItemsControl ItemsSource="{Binding FloorLines}" ItemTemplate="{StaticResource LineTemplate}" Focusable="False" />
+
+        <!-- Chefs -->
+        <DockPanel Style="{StaticResource SectionHeader}">
+            <TextBlock DockPanel.Dock="Right" Text="{Binding ChefTotalText}" FontWeight="SemiBold" FontSize="15" />
+            <TextBlock Text="{Binding ChefHeading}" Style="{StaticResource SubHeading}" TextTrimming="CharacterEllipsis" />
+        </DockPanel>
+        <StackPanel Visibility="{Binding ChefLines, Converter={StaticResource AnyToVisibility}}">
+            <ContentControl ContentTemplate="{StaticResource ColumnHeadings}" Focusable="False" />
+            <ItemsControl ItemsSource="{Binding ChefLines}" ItemTemplate="{StaticResource LineTemplate}" Focusable="False" />
+        </StackPanel>
+
+        <!-- Static amounts -->
+        <DockPanel Style="{StaticResource SectionHeader}">
+            <TextBlock DockPanel.Dock="Right" Text="{Binding StaticTotalText}" FontWeight="SemiBold" FontSize="15" />
+            <TextBlock Text="Static amounts" Style="{StaticResource SubHeading}" />
+        </DockPanel>
+        <TextBlock Text="No static amounts this period." Style="{StaticResource Muted}" Margin="2,4,0,0"
+                   Visibility="{Binding StaticLines, Converter={StaticResource NoneToVisibility}}" />
+        <ItemsControl ItemsSource="{Binding StaticLines}" ItemTemplate="{StaticResource LineTemplate}" Focusable="False" />
+
+        <!-- Step 8 check -->
+        <Border Margin="0,18,0,0">
+            <Border.Style>
+                <Style TargetType="Border" BasedOn="{StaticResource SuccessBanner}">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Balances}" Value="False">
+                            <Setter Property="Background" Value="{StaticResource ErrorBackgroundBrush}" />
+                            <Setter Property="BorderBrush" Value="{StaticResource ErrorBorderBrush}" />
+                            <Setter Property="TextElement.Foreground" Value="{StaticResource ErrorBrush}" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <StackPanel>
+                <TextBlock FontWeight="SemiBold">
+                    <Run Text="✓ " /><Run Text="{Binding CheckHeading, Mode=OneWay}" />
+                </TextBlock>
+                <TextBlock Text="{Binding CheckText}" TextWrapping="Wrap" FontSize="13" Margin="0,2,0,0" />
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

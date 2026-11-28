@@ -1,0 +1,21 @@
+Tip Calculator uses the following open-source components. Thank you to their authors.
+
+.NET runtime and WPF (Microsoft) ............................ MIT License
+Microsoft.Data.Sqlite (Microsoft) ........................... MIT License
+SQLite (sqlite.org) ......................................... Public domain
+SQLitePCLRaw (Eric Sink) .................................... Apache License 2.0
+CommunityToolkit.Mvvm (.NET Foundation) ..................... MIT License
+ClosedXML and ClosedXML.Parser .............................. MIT License
+DocumentFormat.OpenXml (Microsoft) .......................... MIT License
+ExcelNumberFormat ........................................... MIT License
+RBush ....................................................... MIT License
+SixLabors.Fonts 1.0 (Six Labors) ............................ Apache License 2.0
+PDFsharp and MigraDoc 6.2 (empira Software) ................. MIT License
+Microsoft.Extensions.* (Microsoft) .......................... MIT License
+
+The installer is made with Inno Setup, Copyright (C) 1997-2026 Jordan Russell and
+Martijn Laan (https://jrsoftware.org).
+
+Full licence texts:
+  MIT License:        https://opensource.org/license/mit
+  Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0

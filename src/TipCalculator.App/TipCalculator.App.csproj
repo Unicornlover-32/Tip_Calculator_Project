@@ -1,0 +1,32 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>TipCalculator</AssemblyName>
+    <RootNamespace>TipCalculator.App</RootNamespace>
+    <ApplicationIcon>Assets\TipCalculator.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyTitle>Tip Calculator</AssemblyTitle>
+    <Description>Shares out a restaurant's monthly cash tips between its staff.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\TipCalculator.Core\TipCalculator.Core.csproj" />
+    <ProjectReference Include="..\TipCalculator.Data\TipCalculator.Data.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ClosedXML" Version="0.105.1" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="PDFsharp-MigraDoc" Version="[6.2.4]" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\TipCalculator.ico" />
+    <Resource Include="Assets\TipCalculator.png" />
+  </ItemGroup>
+
+</Project>
+

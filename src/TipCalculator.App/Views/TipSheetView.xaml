@@ -1,0 +1,369 @@
+<UserControl x:Class="TipCalculator.App.Views.TipSheetView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="clr-namespace:TipCalculator.App.ViewModels"
+             xmlns:views="clr-namespace:TipCalculator.App.Views"
+             xmlns:b="clr-namespace:TipCalculator.App.Behaviors"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance Type=vm:TipSheetViewModel}">
+    <UserControl.InputBindings>
+        <KeyBinding Key="F5" Command="{Binding CalculateCommand}" />
+        <KeyBinding Key="S" Modifiers="Control" Command="{Binding SaveCommand}" />
+    </UserControl.InputBindings>
+
+    <DockPanel>
+        <!-- Action bar -->
+        <Border DockPanel.Dock="Bottom" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}"
+                BorderThickness="0,1,0,0" Padding="24,12">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button Content="Calculate" Style="{StaticResource PrimaryButton}" Command="{Binding CalculateCommand}"
+                            MinWidth="140" ToolTip="Work out everyone's tips (F5)" />
+                    <Button Content="Save tip sheet" Style="{StaticResource PrimaryButton}" Command="{Binding SaveCommand}"
+                            MinWidth="150" Margin="10,0,0,0" ToolTip="Save this tip sheet to History (Ctrl+S)" />
+                    <Button Content="Payout breakdown  →" Command="{Binding OpenPayoutCommand}" Margin="10,0,0,0"
+                            ToolTip="See which notes and coins go in each envelope" />
+                </StackPanel>
+                <Button DockPanel.Dock="Left" Content="New tip sheet" Command="{Binding NewSheetCommand}" Margin="0,0,18,0"
+                        ToolTip="Clear the form and start the next tip period" />
+                <TextBlock Text="{Binding StatusLine}" VerticalAlignment="Center" Foreground="{StaticResource TextMutedBrush}"
+                           TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+        </Border>
+
+        <!-- Editing banner -->
+        <Border DockPanel.Dock="Top" Background="{StaticResource InfoBackgroundBrush}" BorderBrush="{StaticResource InfoBorderBrush}"
+                BorderThickness="0,0,0,1" Padding="24,9"
+                Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibility}}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="Start a new tip sheet instead"
+                        Command="{Binding NewSheetCommand}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding EditingBanner}" Foreground="{StaticResource InfoBrush}" FontWeight="SemiBold"
+                           TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,16,0" />
+            </DockPanel>
+        </Border>
+
+        <Grid Margin="24,18,24,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="5*" MinWidth="450" />
+                <ColumnDefinition Width="20" />
+                <ColumnDefinition Width="5*" MinWidth="430" />
+            </Grid.ColumnDefinitions>
+
+            <!-- ===== Inputs ===== -->
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                <StackPanel Margin="0,0,6,8">
+
+                    <!-- 1. Tip period -->
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <views:StepHeader Number="1" Title="Tip period" />
+                            <Grid Margin="0,14,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="14" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="Start date" Style="{StaticResource FieldLabel}" />
+                                    <DatePicker SelectedDate="{Binding StartDate}" AutomationProperties.Name="Start date" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="End date" Style="{StaticResource FieldLabel}" />
+                                    <DatePicker SelectedDate="{Binding EndDate}" AutomationProperties.Name="End date" />
+                                </StackPanel>
+                                <Button Grid.Column="3" Content="End of month" Style="{StaticResource SmallButton}"
+                                        Command="{Binding SetEndOfMonthCommand}" VerticalAlignment="Bottom" Margin="10,0,0,2"
+                                        ToolTip="Set the end date to the last day of the start date's month" />
+                            </Grid>
+                            <TextBlock Text="{Binding StartDateHint}" Style="{StaticResource Muted}" Margin="0,8,0,0"
+                                       Visibility="{Binding StartDateHint, Converter={StaticResource NotNullToVisibility}}" />
+                            <Border Style="{StaticResource WarningBanner}" Margin="0,10,0,0"
+                                    Visibility="{Binding DateWarning, Converter={StaticResource NotNullToVisibility}}">
+                                <TextBlock Text="{Binding DateWarning}" TextWrapping="Wrap" />
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 2. Cash count -->
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <views:StepHeader Number="2" Title="Count the cash" />
+                            <TextBlock Text="Enter how many of each note and coin are in the tip pot. Leave a box empty for none."
+                                       Style="{StaticResource Muted}" Margin="36,2,0,10" />
+                            <Grid Margin="0,0,0,4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="110" />
+                                    <ColumnDefinition Width="140" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Note or coin" Style="{StaticResource ColumnHeading}" />
+                                <TextBlock Grid.Column="1" Text="How many" Style="{StaticResource ColumnHeading}" HorizontalAlignment="Right" />
+                                <TextBlock Grid.Column="2" Text="Value" Style="{StaticResource ColumnHeading}" HorizontalAlignment="Right" />
+                            </Grid>
+                            <ItemsControl ItemsSource="{Binding CashRows}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:CashRowViewModel}">
+                                        <Grid Margin="0,3">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="110" />
+                                                <ColumnDefinition Width="140" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding Label}" VerticalAlignment="Center" FontSize="15" />
+                                            <TextBox Grid.Column="1" Style="{StaticResource NumberBox}"
+                                                     Text="{Binding QuantityText, UpdateSourceTrigger=PropertyChanged}"
+                                                     b:InputBehaviors.IsInvalid="{Binding HasError}" ToolTip="{Binding Error}"
+                                                     AutomationProperties.Name="{Binding Label}" />
+                                            <TextBlock Grid.Column="2" Text="{Binding ValueText}" HorizontalAlignment="Right"
+                                                       VerticalAlignment="Center" FontSize="15" Foreground="{StaticResource TextMutedBrush}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Border Background="{StaticResource PrimarySoftBrush}" CornerRadius="8" Padding="14,10" Margin="0,10,0,0">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding CashTotalText}" FontSize="24" FontWeight="Bold"
+                                               Foreground="{StaticResource PrimaryPressedBrush}" VerticalAlignment="Center" />
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="Total in the pot" FontWeight="SemiBold" FontSize="15" />
+                                        <TextBlock Text="{Binding CashPiecesText}" Style="{StaticResource Muted}" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+                            <Border Style="{StaticResource InfoBanner}" Margin="0,10,0,0"
+                                    Visibility="{Binding LeftOverReminder, Converter={StaticResource NotNullToVisibility}}">
+                                <TextBlock Text="{Binding LeftOverReminder}" TextWrapping="Wrap" />
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 3. Static amounts -->
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <views:StepHeader Number="3" Title="Static (fixed) amounts" />
+                            <TextBlock Style="{StaticResource Muted}" Margin="36,2,0,10"
+                                       Text="People paid a set amount this period, such as the tip counters. Floor staff and chefs can be added too — they'll get this on top of their hours-based share." />
+                            <Grid Margin="0,0,0,4" Visibility="{Binding FixedRows.Count, Converter={StaticResource AnyToVisibility}}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="160" />
+                                    <ColumnDefinition Width="104" />
+                                    <ColumnDefinition Width="36" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Name" Style="{StaticResource ColumnHeading}" />
+                                <TextBlock Grid.Column="1" Text="Note (optional)" Style="{StaticResource ColumnHeading}" />
+                                <TextBlock Grid.Column="2" Text="Amount (€)" Style="{StaticResource ColumnHeading}" HorizontalAlignment="Right" />
+                            </Grid>
+                            <ItemsControl ItemsSource="{Binding FixedRows}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:FixedAmountRowViewModel}">
+                                        <Grid Margin="0,3">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="160" />
+                                                <ColumnDefinition Width="104" />
+                                                <ColumnDefinition Width="36" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+                                                <TextBlock Text="{Binding Name}" FontSize="15" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding SectionText}" Foreground="{StaticResource TextSubtleBrush}" FontSize="12"
+                                                           TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                            <TextBox Grid.Column="1" Text="{Binding NoteText, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0"
+                                                     ToolTip="Optional — for example “Counting tips”" AutomationProperties.Name="Note" />
+                                            <TextBox Grid.Column="2" Style="{StaticResource NumberBox}"
+                                                     Text="{Binding AmountText, UpdateSourceTrigger=PropertyChanged}"
+                                                     b:InputBehaviors.IsInvalid="{Binding HasError}" ToolTip="{Binding Error}"
+                                                     AutomationProperties.Name="Amount" />
+                                            <Button Grid.Column="3" Style="{StaticResource IconButton}" Content="✕" HorizontalAlignment="Right"
+                                                    Command="{Binding RemoveCommand}" ToolTip="Take this person off the static amounts" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="No static amounts this period." Style="{StaticResource Muted}" Margin="0,2,0,4"
+                                       Visibility="{Binding FixedRows.Count, Converter={StaticResource NoneToVisibility}}" />
+                            <DockPanel Margin="0,10,0,0">
+                                <TextBlock DockPanel.Dock="Left" Text="Add someone:" VerticalAlignment="Center" Margin="0,0,10,0"
+                                           Foreground="{StaticResource TextMutedBrush}" />
+                                <Button DockPanel.Dock="Right" Content="Add" Command="{Binding AddFixedCommand}" Margin="8,0,0,0" MinWidth="80" />
+                                <ComboBox ItemsSource="{Binding FixedCandidates}" SelectedItem="{Binding SelectedFixedCandidate}"
+                                          DisplayMemberPath="Label" AutomationProperties.Name="Add a person to the static amounts">
+                                    <ComboBox.Style>
+                                        <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+                                            <Setter Property="ToolTip" Value="Choose someone to add to the static amounts" />
+                                        </Style>
+                                    </ComboBox.Style>
+                                </ComboBox>
+                            </DockPanel>
+                            <TextBlock HorizontalAlignment="Right" Margin="0,10,0,0" FontSize="15">
+                                <Run Text="Total static amounts: " Foreground="{StaticResource TextMutedBrush}" />
+                                <Run Text="{Binding FixedTotalText, Mode=OneWay}" FontWeight="SemiBold" />
+                            </TextBlock>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 4. Hours -->
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <views:StepHeader Number="4" Title="Hours worked" />
+                            <TextBlock Style="{StaticResource Muted}" Margin="36,2,0,10"
+                                       Text="Hours can include decimals, such as 37.5. Anyone left empty gets nothing from the hours-based pools. Add or remove people in the Staff tab." />
+
+                            <TextBlock Text="{Binding FloorHeading}" Style="{StaticResource SubHeading}" Margin="0,4,0,6" />
+
+                            <!-- General manager -->
+                            <Border Background="{StaticResource SubtleSurfaceBrush}" BorderBrush="{StaticResource DividerBrush}" BorderThickness="1"
+                                    CornerRadius="8" Padding="12,10" Margin="0,0,0,8"
+                                    Visibility="{Binding GmRow, Converter={StaticResource NotNullToVisibility}}">
+                                <StackPanel DataContext="{Binding GmRow}">
+                                    <TextBlock FontSize="15">
+                                        <Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" />
+                                        <Run Text="  · General manager — no hours needed" Foreground="{StaticResource TextMutedBrush}" FontSize="13" />
+                                    </TextBlock>
+                                    <RadioButton GroupName="GmMode" Margin="0,8,0,3"
+                                                 Content="Work it out: the top chef's tip, rounded to €5"
+                                                 IsChecked="{Binding Mode, Converter={StaticResource EnumToBool}, ConverterParameter=Automatic}" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,3">
+                                        <RadioButton GroupName="GmMode" Content="Enter an amount:" VerticalAlignment="Center"
+                                                     IsChecked="{Binding Mode, Converter={StaticResource EnumToBool}, ConverterParameter=Manual}" />
+                                        <TextBox Width="104" Margin="10,0,0,0" Style="{StaticResource NumberBox}"
+                                                 Text="{Binding ManualText, UpdateSourceTrigger=PropertyChanged}"
+                                                 IsEnabled="{Binding IsManual}" b:InputBehaviors.IsInvalid="{Binding HasError}"
+                                                 ToolTip="{Binding Error}" AutomationProperties.Name="General manager amount" />
+                                    </StackPanel>
+                                    <RadioButton GroupName="GmMode" Content="Nothing this period"
+                                                 IsChecked="{Binding Mode, Converter={StaticResource EnumToBool}, ConverterParameter=None}" />
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource InfoBanner}"
+                                    Visibility="{Binding GmRow, Converter={StaticResource NullToVisibility}}">
+                                <TextBlock TextWrapping="Wrap"
+                                           Text="No general manager is set up. To add one, open the Staff tab and tick “This person is the general manager”." />
+                            </Border>
+
+                            <ItemsControl ItemsSource="{Binding FloorRows}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:HoursRowViewModel}">
+                                        <Grid Margin="0,3">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="104" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock VerticalAlignment="Center" FontSize="15" TextTrimming="CharacterEllipsis">
+                                                <Run Text="{Binding Name, Mode=OneWay}" />
+                                                <Run Text="{Binding InactiveText, Mode=OneWay}" Foreground="{StaticResource TextSubtleBrush}" FontSize="12" />
+                                            </TextBlock>
+                                            <TextBox Grid.Column="1" Style="{StaticResource NumberBox}"
+                                                     Text="{Binding HoursText, UpdateSourceTrigger=PropertyChanged}"
+                                                     b:InputBehaviors.IsInvalid="{Binding HasError}" ToolTip="{Binding Error}"
+                                                     AutomationProperties.Name="{Binding Name}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="No floor staff yet — add them in the Staff tab." Style="{StaticResource Muted}"
+                                       Visibility="{Binding FloorRows.Count, Converter={StaticResource NoneToVisibility}}" />
+                            <TextBlock Text="{Binding FloorHoursText}" HorizontalAlignment="Right" Margin="0,6,0,0"
+                                       Foreground="{StaticResource TextMutedBrush}" FontWeight="SemiBold" />
+
+                            <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,0,0" Margin="0,14,0,10" />
+
+                            <TextBlock Text="{Binding ChefHeading}" Style="{StaticResource SubHeading}" Margin="0,0,0,6" />
+                            <ItemsControl ItemsSource="{Binding ChefRows}" Focusable="False"
+                                          IsEnabled="{Binding NoChefsThisPeriod, Converter={StaticResource InverseBool}}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:HoursRowViewModel}">
+                                        <Grid Margin="0,3">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="104" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock VerticalAlignment="Center" FontSize="15" TextTrimming="CharacterEllipsis">
+                                                <Run Text="{Binding Name, Mode=OneWay}" />
+                                                <Run Text="{Binding InactiveText, Mode=OneWay}" Foreground="{StaticResource TextSubtleBrush}" FontSize="12" />
+                                            </TextBlock>
+                                            <TextBox Grid.Column="1" Style="{StaticResource NumberBox}"
+                                                     Text="{Binding HoursText, UpdateSourceTrigger=PropertyChanged}"
+                                                     b:InputBehaviors.IsInvalid="{Binding HasError}" ToolTip="{Binding Error}"
+                                                     AutomationProperties.Name="{Binding Name}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="No chefs yet — add them in the Staff tab." Style="{StaticResource Muted}"
+                                       Visibility="{Binding ChefRows.Count, Converter={StaticResource NoneToVisibility}}" />
+                            <TextBlock Text="{Binding ChefHoursText}" HorizontalAlignment="Right" Margin="0,6,0,0"
+                                       Foreground="{StaticResource TextMutedBrush}" FontWeight="SemiBold" />
+                            <CheckBox Content="No chefs worked this period (the floor staff share everything)" Margin="0,10,0,0"
+                                      IsChecked="{Binding NoChefsThisPeriod}" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ===== Results ===== -->
+            <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                <Border Style="{StaticResource Card}" Margin="0,0,6,8" VerticalAlignment="Top">
+                    <StackPanel>
+                        <DockPanel>
+                            <Border DockPanel.Dock="Right" Background="{StaticResource WarningBackgroundBrush}"
+                                    BorderBrush="{StaticResource WarningBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="10,3"
+                                    VerticalAlignment="Center"
+                                    Visibility="{Binding IsResultStale, Converter={StaticResource BoolToVisibility}}">
+                                <TextBlock Text="Out of date — click Calculate" Foreground="{StaticResource WarningBrush}" FontSize="12"
+                                           FontWeight="SemiBold" />
+                            </Border>
+                            <views:StepHeader Number="5" Title="Results" />
+                        </DockPanel>
+
+                        <ItemsControl ItemsSource="{Binding Errors}" Margin="0,14,0,0" Focusable="False"
+                                      Visibility="{Binding Errors.Count, Converter={StaticResource AnyToVisibility}}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Style="{StaticResource ErrorBanner}">
+                                        <TextBlock Text="{Binding}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <ItemsControl ItemsSource="{Binding Warnings}" Margin="0,8,0,0" Focusable="False"
+                                      Visibility="{Binding Warnings.Count, Converter={StaticResource AnyToVisibility}}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Style="{StaticResource WarningBanner}">
+                                        <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <StackPanel Margin="0,24,0,16" Visibility="{Binding HasResult, Converter={StaticResource InverseBoolToVisibility}}">
+                            <TextBlock Text="Nothing worked out yet" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center"
+                                       Foreground="{StaticResource TextMutedBrush}" />
+                            <TextBlock Text="Fill in steps 1 to 4, then click Calculate. Everyone's tip will appear here."
+                                       Style="{StaticResource Muted}" HorizontalAlignment="Center" TextAlignment="Center" Margin="0,4,0,0" />
+                        </StackPanel>
+
+                        <views:ResultsPanel DataContext="{Binding Result}" Margin="0,14,0,0"
+                                            Visibility="{Binding DataContext.HasResult, RelativeSource={RelativeSource AncestorType=views:TipSheetView}, Converter={StaticResource BoolToVisibility}}">
+                            <views:ResultsPanel.Style>
+                                <Style TargetType="views:ResultsPanel">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding DataContext.IsResultStale, RelativeSource={RelativeSource AncestorType=views:TipSheetView}}" Value="True">
+                                            <Setter Property="Opacity" Value="0.45" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </views:ResultsPanel.Style>
+                        </views:ResultsPanel>
+                    </StackPanel>
+                </Border>
+            </ScrollViewer>
+        </Grid>
+    </DockPanel>
+</UserControl>

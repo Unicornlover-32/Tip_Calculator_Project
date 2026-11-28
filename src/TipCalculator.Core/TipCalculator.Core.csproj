@@ -1,0 +1,13 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>TipCalculator.Core</RootNamespace>
+    <Description>Tip calculation rules and the fair notes-and-coins payout breakdown.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="TipCalculator.Tests" />
+  </ItemGroup>
+
+</Project>
